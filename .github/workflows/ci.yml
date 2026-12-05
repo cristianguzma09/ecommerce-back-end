@@ -59,5 +59,11 @@ jobs:
       - uses: actions/checkout@v5
       - name: Validar docker-compose.yml
         run: docker compose config -q
+      # Construccion secuencial: la etapa Maven del Dockerfile es identica para todos los servicios,
+      # asi que se ejecuta una sola vez y las demas imagenes la reutilizan desde cache. En paralelo,
+      # seis builds Maven simultaneos pueden recibir HTTP 429 (Too Many Requests) de Maven Central.
       - name: Construir imagenes de todos los servicios
-        run: docker compose build
+        run: |
+          for service in audit-service user-service inventory-service product-service order-service api-gateway; do
+            docker compose build "$service"
+          done

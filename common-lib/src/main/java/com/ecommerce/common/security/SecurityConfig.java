@@ -31,6 +31,10 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
                                                    SecurityProperties properties,
                                                    JwtAuthenticationConverter jwtAuthenticationConverter) throws Exception {
+        // CSRF deshabilitado a proposito: la API es stateless, no usa sesiones ni cookies y cada
+        // peticion se autentica con un JWT enviado en el encabezado Authorization (Bearer), que el
+        // navegador no adjunta automaticamente. Recomendacion de Spring Security para APIs REST:
+        // https://docs.spring.io/spring-security/reference/features/exploits/csrf.html#csrf-when
         http
             .csrf(csrf -> csrf.disable())
             .cors(cors -> cors.disable())

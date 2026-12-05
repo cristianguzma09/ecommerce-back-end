@@ -46,12 +46,12 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler({AccessDeniedException.class, AuthorizationDeniedException.class})
-    public ResponseEntity<ApiError> handleAccessDenied(Exception ex) {
+    public ResponseEntity<ApiError> handleAccessDenied() {
         return build(HttpStatus.FORBIDDEN, "No tiene permisos para realizar esta accion");
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
-    public ResponseEntity<ApiError> handleNoResource(NoResourceFoundException ex) {
+    public ResponseEntity<ApiError> handleNoResource() {
         return build(HttpStatus.NOT_FOUND, "Recurso no encontrado");
     }
 
