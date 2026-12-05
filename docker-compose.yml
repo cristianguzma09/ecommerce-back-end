@@ -1,0 +1,157 @@
+name: ecommerce
+
+# Variables comunes de los microservicios
+x-service: &service
+  build:
+    context: .
+  restart: unless-stopped
+  mem_limit: 512m
+  networks: [ecommerce-net]
+  depends_on:
+    mariadb:
+      condition: service_healthy
+
+x-env: &env
+  TZ: ${TZ:-America/Bogota}
+  DB_USERNAME: ecommerce
+  DB_PASSWORD: ${DB_PASSWORD:-ecommerce}
+  JWT_SECRET: ${JWT_SECRET:-dev-secret-cambiar-en-produccion-0123456789abcdef}
+  JWT_EXPIRATION_MINUTES: ${JWT_EXPIRATION_MINUTES:-480}
+  AUDIT_SERVICE_URL: http://audit-service:8085
+  PRODUCT_SERVICE_URL: http://product-service:8082
+  INVENTORY_SERVICE_URL: http://inventory-service:8083
+
+x-healthcheck: &healthcheck
+  interval: 15s
+  timeout: 5s
+  retries: 10
+  start_period: 40s
+
+services:
+  mariadb:
+    image: mariadb:11.4
+    container_name: ecommerce-mariadb
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:-root_cambiar}
+      MARIADB_USER: ecommerce
+      MARIADB_PASSWORD: ${DB_PASSWORD:-ecommerce}
+      TZ: ${TZ:-America/Bogota}
+    command: ["--innodb-buffer-pool-size=128M", "--performance-schema=OFF"]
+    ports:
+      - "3307:3306"
+    volumes:
+      - mariadb-data:/var/lib/mysql
+      - ./docker/mariadb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [ecommerce-net]
+
+  phpmyadmin:
+    image: phpmyadmin:5.2
+    container_name: ecommerce-phpmyadmin
+    restart: unless-stopped
+    environment:
+      PMA_HOST: mariadb
+      PMA_PORT: 3306
+      UPLOAD_LIMIT: 20M
+    ports:
+      - "8090:80"
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    networks: [ecommerce-net]
+
+  audit-service:
+    <<: *service
+    image: ecommerce/audit-service:latest
+    build: { context: ., args: { MODULE: audit-service } }
+    environment:
+      <<: *env
+      DB_URL: jdbc:mariadb://mariadb:3306/audit_db
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-qO-", "http://localhost:8085/actuator/health"]
+
+  user-service:
+    <<: *service
+    image: ecommerce/user-service:latest
+    build: { context: ., args: { MODULE: user-service } }
+    environment:
+      <<: *env
+      DB_URL: jdbc:mariadb://mariadb:3306/users_db
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-Admin123!}
+      SEED_CUSTOMER_PASSWORD: ${SEED_CUSTOMER_PASSWORD:-Cliente123!}
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-qO-", "http://localhost:8081/actuator/health"]
+
+  inventory-service:
+    <<: *service
+    image: ecommerce/inventory-service:latest
+    build: { context: ., args: { MODULE: inventory-service } }
+    environment:
+      <<: *env
+      DB_URL: jdbc:mariadb://mariadb:3306/inventory_db
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-qO-", "http://localhost:8083/actuator/health"]
+
+  product-service:
+    <<: *service
+    image: ecommerce/product-service:latest
+    build: { context: ., args: { MODULE: product-service } }
+    environment:
+      <<: *env
+      DB_URL: jdbc:mariadb://mariadb:3306/products_db
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-qO-", "http://localhost:8082/actuator/health"]
+
+  order-service:
+    <<: *service
+    image: ecommerce/order-service:latest
+    build: { context: ., args: { MODULE: order-service } }
+    environment:
+      <<: *env
+      DB_URL: jdbc:mariadb://mariadb:3306/orders_db
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-qO-", "http://localhost:8084/actuator/health"]
+
+  api-gateway:
+    image: ecommerce/api-gateway:latest
+    build: { context: ., args: { MODULE: api-gateway } }
+    container_name: api-gateway
+    restart: unless-stopped
+    mem_limit: 384m
+    environment:
+      TZ: ${TZ:-America/Bogota}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:4200,http://localhost}
+      USER_SERVICE_URL: http://user-service:8081
+      PRODUCT_SERVICE_URL: http://product-service:8082
+      INVENTORY_SERVICE_URL: http://inventory-service:8083
+      ORDER_SERVICE_URL: http://order-service:8084
+      AUDIT_SERVICE_URL: http://audit-service:8085
+    ports:
+      - "8080:8080"
+    depends_on:
+      user-service: { condition: service_healthy }
+      product-service: { condition: service_healthy }
+      inventory-service: { condition: service_healthy }
+      order-service: { condition: service_healthy }
+      audit-service: { condition: service_healthy }
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/actuator/health"]
+    networks: [ecommerce-net]
+
+networks:
+  ecommerce-net:
+    name: ecommerce-net
+
+volumes:
+  mariadb-data:

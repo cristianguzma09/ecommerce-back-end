@@ -1,0 +1,97 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      server:
+        webflux:
+          default-filters:
+            - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST
+          globalcors:
+            cors-configurations:
+              '[/**]':
+                allowed-origin-patterns: ${CORS_ALLOWED_ORIGINS:http://localhost:4200,http://localhost}
+                allowed-methods: GET,POST,PUT,PATCH,DELETE,OPTIONS
+                allowed-headers: "*"
+                exposed-headers: Authorization
+                allow-credentials: true
+                max-age: 3600
+          routes:
+            - id: auth
+              uri: ${USER_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/auth/**,/api/users/**
+            # El reporte de productos activos lo resuelve product-service (debe ir antes de /api/reports/**)
+            - id: products
+              uri: ${PRODUCT_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/products/**,/api/products,/api/reports/active-products
+            - id: inventory
+              uri: ${INVENTORY_SERVICE_URL:http://localhost:8083}
+              predicates:
+                - Path=/api/inventory/**,/api/inventory
+            - id: orders
+              uri: ${ORDER_SERVICE_URL:http://localhost:8084}
+              predicates:
+                - Path=/api/orders/**,/api/orders,/api/discounts/**,/api/reports/**
+            - id: audit
+              uri: ${AUDIT_SERVICE_URL:http://localhost:8085}
+              predicates:
+                - Path=/api/audit/**,/api/audit
+            # Documentacion OpenAPI de cada servicio para el Swagger UI agregado
+            - id: docs-users
+              uri: ${USER_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/docs/users
+              filters:
+                - SetPath=/v3/api-docs
+            - id: docs-products
+              uri: ${PRODUCT_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/docs/products
+              filters:
+                - SetPath=/v3/api-docs
+            - id: docs-inventory
+              uri: ${INVENTORY_SERVICE_URL:http://localhost:8083}
+              predicates:
+                - Path=/docs/inventory
+              filters:
+                - SetPath=/v3/api-docs
+            - id: docs-orders
+              uri: ${ORDER_SERVICE_URL:http://localhost:8084}
+              predicates:
+                - Path=/docs/orders
+              filters:
+                - SetPath=/v3/api-docs
+            - id: docs-audit
+              uri: ${AUDIT_SERVICE_URL:http://localhost:8085}
+              predicates:
+                - Path=/docs/audit
+              filters:
+                - SetPath=/v3/api-docs
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    path: /swagger-ui.html
+    urls:
+      - name: Usuarios y autenticacion
+        url: /docs/users
+      - name: Productos
+        url: /docs/products
+      - name: Inventario
+        url: /docs/inventory
+      - name: Ordenes, descuentos y reportes
+        url: /docs/orders
+      - name: Auditoria
+        url: /docs/audit
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
