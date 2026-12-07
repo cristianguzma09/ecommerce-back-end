@@ -186,6 +186,37 @@ class OrderServiceTest {
     }
 
     @Test
+    @DisplayName("Dos pedidos aleatorios consecutivos son independientes: el segundo no arrastra items del primero")
+    void consecutiveRandomOrdersAreIndependent() {
+        when(discountConfigService.current()).thenReturn(config);
+        when(inventoryClient.getStock()).thenReturn(List.of(
+                new StockDto(1L, "Morral", 10), new StockDto(2L, "Lavadora", 10), new StockDto(3L, "Audifonos", 10)));
+        when(productClient.getActiveProducts()).thenReturn(List.of(
+                new ProductDto(1L, "Morral", "Acc", new BigDecimal("180000"), true),
+                new ProductDto(2L, "Lavadora", "Hogar", new BigDecimal("1500000.22"), true),
+                new ProductDto(3L, "Audifonos", "Audio", new BigDecimal("420000"), true)));
+        saveReturnsWithId();
+
+        // Manana: 1 producto (Morral) x2 -> subtotal 360000
+        when(random.nextInt(3)).thenReturn(0, 0, 1, 1);
+        OrderResponse morning = service.createRandom();
+        // Tarde: 2 productos (Lavadora x2, Audifonos x2) -> subtotal 3840000.44
+        when(random.nextInt(3)).thenReturn(1, 1, 1);
+        when(random.nextInt(2)).thenReturn(1);
+        OrderResponse afternoon = service.createRandom();
+
+        assertThat(morning.items()).singleElement().satisfies(item -> {
+            assertThat(item.productId()).isEqualTo(1L);
+            assertThat(item.quantity()).isEqualTo(2);
+        });
+        assertThat(morning.subtotal()).isEqualByComparingTo("360000");
+
+        assertThat(afternoon.items()).extracting(i -> i.productId()).containsExactly(2L, 3L);
+        assertThat(afternoon.items()).allSatisfy(i -> assertThat(i.quantity()).isEqualTo(2));
+        assertThat(afternoon.subtotal()).isEqualByComparingTo("3840000.44");
+    }
+
+    @Test
     @DisplayName("Pedido aleatorio sin productos disponibles responde conflicto")
     void randomOrderWithoutStockFails() {
         when(inventoryClient.getStock()).thenReturn(List.of(new StockDto(1L, "Mouse", 0)));
